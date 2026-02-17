@@ -51,9 +51,13 @@ function sendTo(ws: WebSocket, message: object) {
   }
 }
 
+const roomCleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
 function cleanupClient(ws: WebSocket) {
   const client = clients.get(ws);
   if (!client) return;
+
+  console.log("Client disconnected:", client.role, "room:", client.roomCode);
 
   const room = rooms.get(client.roomCode);
   if (room) {
@@ -66,7 +70,19 @@ function cleanupClient(ws: WebSocket) {
     });
 
     if (!room.forwarder && !room.receiver) {
-      rooms.delete(client.roomCode);
+      const existingTimer = roomCleanupTimers.get(client.roomCode);
+      if (existingTimer) clearTimeout(existingTimer);
+
+      const code = client.roomCode;
+      const timer = setTimeout(() => {
+        const r = rooms.get(code);
+        if (r && !r.forwarder && !r.receiver) {
+          rooms.delete(code);
+          console.log("Room expired:", code);
+        }
+        roomCleanupTimers.delete(code);
+      }, 60000);
+      roomCleanupTimers.set(code, timer);
     }
   }
 
@@ -169,6 +185,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             if (role === "forwarder") room.forwarder = ws;
             else room.receiver = ws;
+
+            const cleanupTimer = roomCleanupTimers.get(roomCode);
+            if (cleanupTimer) {
+              clearTimeout(cleanupTimer);
+              roomCleanupTimers.delete(roomCode);
+            }
 
             clients.set(ws, {
               ws,

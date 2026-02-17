@@ -55,27 +55,17 @@ function getWsUrl(): string {
   const rawDomain = process.env.EXPO_PUBLIC_DOMAIN;
 
   if (!rawDomain) {
-    if (Platform.OS === "web") {
-      const loc = typeof window !== "undefined" ? window.location : null;
-      if (loc) {
-        const proto = loc.protocol === "https:" ? "wss:" : "ws:";
-        return `${proto}//${loc.host}/ws`;
-      }
-    }
     return "ws://localhost:5000/ws";
   }
 
-  const domain = rawDomain.replace(/:5000$/, "").replace(/:443$/, "");
-
-  if (Platform.OS === "web") {
-    const loc = typeof window !== "undefined" ? window.location : null;
-    if (loc) {
-      const proto = loc.protocol === "https:" ? "wss:" : "ws:";
-      return `${proto}//${loc.host}/ws`;
-    }
+  try {
+    const apiUrl = new URL(`https://${rawDomain}`);
+    const wsProto = apiUrl.protocol === "https:" ? "wss:" : "ws:";
+    return `${wsProto}//${apiUrl.host}/ws`;
+  } catch {
+    const domain = rawDomain.replace(/:5000$/, "").replace(/:443$/, "");
+    return `wss://${domain}/ws`;
   }
-
-  return `wss://${domain}/ws`;
 }
 
 export function CallBridgeProvider({ children }: { children: ReactNode }) {
@@ -95,6 +85,10 @@ export function CallBridgeProvider({ children }: { children: ReactNode }) {
   const callTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const callStartRef = useRef<number>(0);
   const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const intentionalDisconnectRef = useRef(false);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const currentRoleRef = useRef<DeviceRole | null>(null);
+  const currentCodeRef = useRef<string>("");
 
   useEffect(() => {
     loadHistory();
@@ -153,6 +147,10 @@ export function CallBridgeProvider({ children }: { children: ReactNode }) {
         wsRef.current.close();
       }
 
+      intentionalDisconnectRef.current = false;
+      currentRoleRef.current = selectedRole;
+      currentCodeRef.current = code || "";
+      setRole(selectedRole);
       setConnectionStatus("connecting");
       setErrorMessage("");
 
@@ -187,10 +185,12 @@ export function CallBridgeProvider({ children }: { children: ReactNode }) {
           switch (msg.type) {
             case "room_created":
               setRoomCode(msg.code);
+              currentCodeRef.current = msg.code;
               break;
 
             case "room_joined":
               setRoomCode(msg.code);
+              currentCodeRef.current = msg.code;
               setPeerConnected(msg.peerConnected);
               break;
 
@@ -249,22 +249,42 @@ export function CallBridgeProvider({ children }: { children: ReactNode }) {
 
       ws.onclose = (e: any) => {
         console.log("[CallBridge] WebSocket closed, code:", e?.code, "reason:", e?.reason);
-        setConnectionStatus("disconnected");
-        setPeerConnected(false);
         if (pingIntervalRef.current) {
           clearInterval(pingIntervalRef.current);
           pingIntervalRef.current = null;
         }
+
+        if (!intentionalDisconnectRef.current && currentRoleRef.current) {
+          setConnectionStatus("connecting");
+          console.log("[CallBridge] Reconnecting in 2s...");
+          reconnectTimeoutRef.current = setTimeout(() => {
+            const savedRole = currentRoleRef.current;
+            const savedCode = currentCodeRef.current;
+            if (savedRole && !intentionalDisconnectRef.current) {
+              connect(savedRole, savedCode || undefined);
+            }
+          }, 2000);
+        } else {
+          setConnectionStatus("disconnected");
+          setPeerConnected(false);
+        }
       };
     },
-    [callActive, roomCode, addToHistory]
+    [addToHistory]
   );
 
   const disconnect = useCallback(() => {
+    intentionalDisconnectRef.current = true;
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
     if (wsRef.current) {
       wsRef.current.close();
       wsRef.current = null;
     }
+    currentRoleRef.current = null;
+    currentCodeRef.current = "";
     setConnectionStatus("disconnected");
     setPeerConnected(false);
     setCallActive(false);
