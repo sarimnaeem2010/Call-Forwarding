@@ -1,0 +1,360 @@
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+  ReactNode,
+  useEffect,
+} from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
+
+export type DeviceRole = "forwarder" | "receiver";
+
+export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
+
+export interface CallHistoryEntry {
+  id: string;
+  callerNumber: string;
+  startTime: number;
+  duration: number;
+  role: DeviceRole;
+  roomCode: string;
+}
+
+interface CallBridgeContextValue {
+  role: DeviceRole | null;
+  setRole: (role: DeviceRole | null) => void;
+  roomCode: string;
+  setRoomCode: (code: string) => void;
+  connectionStatus: ConnectionStatus;
+  peerConnected: boolean;
+  callActive: boolean;
+  callerNumber: string;
+  callDuration: number;
+  isMuted: boolean;
+  toggleMute: () => void;
+  volume: number;
+  setVolume: (v: number) => void;
+  connect: (role: DeviceRole, code?: string) => void;
+  disconnect: () => void;
+  startCall: (callerNumber: string) => void;
+  endCall: () => void;
+  callHistory: CallHistoryEntry[];
+  clearHistory: () => void;
+  errorMessage: string;
+}
+
+const CallBridgeContext = createContext<CallBridgeContextValue | null>(null);
+
+const HISTORY_KEY = "@callbridge_history";
+
+function getWsUrl(): string {
+  const domain = process.env.EXPO_PUBLIC_DOMAIN;
+  if (!domain) {
+    if (Platform.OS === "web") {
+      const loc = typeof window !== "undefined" ? window.location : null;
+      if (loc) {
+        const proto = loc.protocol === "https:" ? "wss:" : "ws:";
+        return `${proto}//${loc.hostname}:5000/ws`;
+      }
+    }
+    return "ws://localhost:5000/ws";
+  }
+  return `wss://${domain}/ws`;
+}
+
+export function CallBridgeProvider({ children }: { children: ReactNode }) {
+  const [role, setRole] = useState<DeviceRole | null>(null);
+  const [roomCode, setRoomCode] = useState("");
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("disconnected");
+  const [peerConnected, setPeerConnected] = useState(false);
+  const [callActive, setCallActive] = useState(false);
+  const [callerNumber, setCallerNumber] = useState("");
+  const [callDuration, setCallDuration] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(80);
+  const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>([]);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const callTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const callStartRef = useRef<number>(0);
+  const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    loadHistory();
+  }, []);
+
+  useEffect(() => {
+    if (callActive) {
+      callStartRef.current = Date.now();
+      callTimerRef.current = setInterval(() => {
+        setCallDuration(Math.floor((Date.now() - callStartRef.current) / 1000));
+      }, 1000);
+    } else {
+      if (callTimerRef.current) {
+        clearInterval(callTimerRef.current);
+        callTimerRef.current = null;
+      }
+      setCallDuration(0);
+    }
+    return () => {
+      if (callTimerRef.current) clearInterval(callTimerRef.current);
+    };
+  }, [callActive]);
+
+  const loadHistory = async () => {
+    try {
+      const stored = await AsyncStorage.getItem(HISTORY_KEY);
+      if (stored) setCallHistory(JSON.parse(stored));
+    } catch {}
+  };
+
+  const saveHistory = async (entries: CallHistoryEntry[]) => {
+    try {
+      await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
+    } catch {}
+  };
+
+  const addToHistory = useCallback(
+    (entry: CallHistoryEntry) => {
+      setCallHistory((prev) => {
+        const updated = [entry, ...prev].slice(0, 50);
+        saveHistory(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const clearHistory = useCallback(async () => {
+    setCallHistory([]);
+    await AsyncStorage.removeItem(HISTORY_KEY);
+  }, []);
+
+  const connect = useCallback(
+    (selectedRole: DeviceRole, code?: string) => {
+      if (wsRef.current) {
+        wsRef.current.close();
+      }
+
+      setConnectionStatus("connecting");
+      setErrorMessage("");
+
+      const wsUrl = getWsUrl();
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setConnectionStatus("connected");
+
+        if (selectedRole === "forwarder" && !code) {
+          ws.send(JSON.stringify({ type: "create_room" }));
+        } else if (code) {
+          ws.send(
+            JSON.stringify({ type: "join_room", code: code.toUpperCase(), role: selectedRole })
+          );
+        }
+
+        pingIntervalRef.current = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping" }));
+          }
+        }, 15000);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data as string);
+
+          switch (msg.type) {
+            case "room_created":
+              setRoomCode(msg.code);
+              break;
+
+            case "room_joined":
+              setRoomCode(msg.code);
+              setPeerConnected(msg.peerConnected);
+              break;
+
+            case "peer_connected":
+              setPeerConnected(true);
+              break;
+
+            case "peer_disconnected":
+              setPeerConnected(false);
+              if (callActive) {
+                setCallActive(false);
+              }
+              break;
+
+            case "call_started":
+              setCallActive(true);
+              setCallerNumber(msg.callerNumber || "Unknown");
+              break;
+
+            case "call_ended":
+              setCallActive(false);
+              if (msg.callerNumber && msg.duration > 0) {
+                addToHistory({
+                  id:
+                    Date.now().toString() +
+                    Math.random().toString(36).substr(2, 9),
+                  callerNumber: msg.callerNumber,
+                  startTime: Date.now() - msg.duration * 1000,
+                  duration: msg.duration,
+                  role: selectedRole,
+                  roomCode: roomCode || code || "",
+                });
+              }
+              setCallerNumber("");
+              break;
+
+            case "mute_changed":
+              break;
+
+            case "error":
+              setErrorMessage(msg.message);
+              setConnectionStatus("error");
+              break;
+
+            case "pong":
+              break;
+          }
+        } catch {}
+      };
+
+      ws.onerror = () => {
+        setConnectionStatus("error");
+        setErrorMessage("Connection failed. Check your network.");
+      };
+
+      ws.onclose = () => {
+        setConnectionStatus("disconnected");
+        setPeerConnected(false);
+        if (pingIntervalRef.current) {
+          clearInterval(pingIntervalRef.current);
+          pingIntervalRef.current = null;
+        }
+      };
+    },
+    [callActive, roomCode, addToHistory]
+  );
+
+  const disconnect = useCallback(() => {
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    setConnectionStatus("disconnected");
+    setPeerConnected(false);
+    setCallActive(false);
+    setCallerNumber("");
+    setRoomCode("");
+    setRole(null);
+    setErrorMessage("");
+  }, []);
+
+  const startCall = useCallback(
+    (number: string) => {
+      setCallerNumber(number);
+      setCallActive(true);
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({ type: "call_started", callerNumber: number })
+        );
+      }
+    },
+    []
+  );
+
+  const endCall = useCallback(() => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "call_ended" }));
+    }
+    const duration = callDuration;
+    if (callerNumber && duration > 0) {
+      addToHistory({
+        id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+        callerNumber,
+        startTime: Date.now() - duration * 1000,
+        duration,
+        role: role || "forwarder",
+        roomCode,
+      });
+    }
+    setCallActive(false);
+    setCallerNumber("");
+  }, [callDuration, callerNumber, role, roomCode, addToHistory]);
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const newVal = !prev;
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({ type: "mute_changed", muted: newVal })
+        );
+      }
+      return newVal;
+    });
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      role,
+      setRole,
+      roomCode,
+      setRoomCode,
+      connectionStatus,
+      peerConnected,
+      callActive,
+      callerNumber,
+      callDuration,
+      isMuted,
+      toggleMute,
+      volume,
+      setVolume,
+      connect,
+      disconnect,
+      startCall,
+      endCall,
+      callHistory,
+      clearHistory,
+      errorMessage,
+    }),
+    [
+      role,
+      roomCode,
+      connectionStatus,
+      peerConnected,
+      callActive,
+      callerNumber,
+      callDuration,
+      isMuted,
+      toggleMute,
+      volume,
+      connect,
+      disconnect,
+      startCall,
+      endCall,
+      callHistory,
+      clearHistory,
+      errorMessage,
+    ]
+  );
+
+  return (
+    <CallBridgeContext.Provider value={value}>
+      {children}
+    </CallBridgeContext.Provider>
+  );
+}
+
+export function useCallBridge() {
+  const ctx = useContext(CallBridgeContext);
+  if (!ctx) throw new Error("useCallBridge must be used within CallBridgeProvider");
+  return ctx;
+}
