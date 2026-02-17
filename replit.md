@@ -33,6 +33,19 @@ Cross-platform call forwarding app that bridges phone calls from an Android devi
 - Inter font family
 - Haptic feedback on interactions
 
+## WebSocket URL Logic
+- Web (localhost): `ws://localhost:5000/ws`
+- Web (remote): `wss://{hostname}/ws`
+- Mobile (Expo Go): `wss://{EXPO_PUBLIC_DOMAIN minus :5000}/ws`
+- EXPO_PUBLIC_DOMAIN is set to `$REPLIT_DEV_DOMAIN:5000`
+- Auto-reconnect: If WebSocket disconnects unexpectedly, reconnects after 2s
+- Room grace period: Rooms survive 60s after all clients disconnect
+
 ## Recent Changes
 - Initial build with signaling server, room pairing, call forwarding UI
 - Native reference code for Android (Kotlin) and iOS (Swift)
+- Fixed WebSocket URL construction for physical devices and web
+- Added auto-reconnect on WebSocket disconnect
+- Added 60-second room cleanup grace period
+- Fixed role not being set in connect() function
+- Added detailed connection logging on client and server
