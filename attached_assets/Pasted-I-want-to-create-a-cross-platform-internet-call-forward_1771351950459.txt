@@ -1,0 +1,105 @@
+I want to create a **cross-platform internet call forwarding system** where an Android phone receives cellular calls and forwards the audio to an iPhone over Wi-Fi or hotspot, and the iPhone can reply audio back to the Android, creating **full two-way call functionality** inside the apps.
+
+Requirements:
+
+1. **Server (Node.js / Replit)**
+- WebSocket / WebRTC signaling server to connect Android and iPhone.
+- Handle client connections and relay SDP / ICE candidates.
+- Minimal REST API for debugging/status.
+- CORS enabled for Android/iOS connections.
+- Instructions to deploy server on Replit with URL accessible publicly.
+
+2. **Android App**
+- Language: Kotlin
+- Detect incoming calls using `TelephonyManager` / `BroadcastReceiver`.
+- Capture call audio with `AudioRecord` (use speaker mode on Android 10+ if needed).
+- Stream audio to server using WebRTC audio track or data channel.
+- Receive audio from iPhone and play via `AudioTrack`.
+- Basic UI: show connected status, incoming call number, call duration, and start/stop forwarding button.
+- Permissions: `READ_PHONE_STATE`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `INTERNET`.
+- Build **APK file** ready to install and test.
+
+3. **iPhone App**
+- Language: Swift
+- Connect to the same WebRTC server.
+- Play Android audio using `AVAudioEngine`.
+- Capture iPhone microphone and send audio back to Android.
+- Basic UI: show connection status, audio levels, and start/stop button.
+- Permissions: Microphone, Internet.
+- Instructions to generate **TestFlight IPA** for testing.
+
+4. **WebRTC / Audio Handling**
+- Use peer-to-peer WebRTC if possible for low latency (~100–300ms).
+- Handle packet loss gracefully.
+- Include comments in code explaining audio streaming logic.
+
+5. **Deployment / Usage**
+- Step-by-step instructions to deploy server on Replit.
+- How to connect Android and iPhone apps to the server using Wi-Fi/hotspot.
+- Instructions for compiling Android APK in Android Studio.
+- Instructions for compiling iOS IPA in Xcode and uploading to TestFlight.
+
+6. **Optional Enhancements**
+- Log incoming/outgoing call duration.
+- Notifications if server is unreachable.
+- Volume control and mute buttons.
+
+**Deliverables from Vibe Coder:**
+- Node.js server code deployable on Replit.
+- Fully functional skeleton Android app ready to compile and download APK.
+- Fully functional skeleton iPhone app ready to compile and create TestFlight IPA.
+- Detailed instructions for building, connecting devices, and testing.
+
+Generate all code with comments, proper folder structure, and clear instructions for testing the two-way internet call forwarding system.I want to create a **cross-platform internet call forwarding system** where an Android phone receives cellular calls and forwards the audio to an iPhone over Wi-Fi or hotspot, and the iPhone can reply audio back to the Android, creating **full two-way call functionality** inside the apps.
+
+Requirements:
+
+1. **Server (Node.js / Replit)**
+- WebSocket / WebRTC signaling server to connect Android and iPhone.
+- Handle client connections and relay SDP / ICE candidates.
+- Minimal REST API for debugging/status.
+- CORS enabled for Android/iOS connections.
+- Instructions to deploy server on Replit with URL accessible publicly.
+
+2. **Android App**
+- Language: Kotlin
+- Detect incoming calls using `TelephonyManager` / `BroadcastReceiver`.
+- Capture call audio with `AudioRecord` (use speaker mode on Android 10+ if needed).
+- Stream audio to server using WebRTC audio track or data channel.
+- Receive audio from iPhone and play via `AudioTrack`.
+- Basic UI: show connected status, incoming call number, call duration, and start/stop forwarding button.
+- Permissions: `READ_PHONE_STATE`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `INTERNET`.
+- Build **APK file** ready to install and test.
+
+3. **iPhone App**
+- Language: Swift
+- Connect to the same WebRTC server.
+- Play Android audio using `AVAudioEngine`.
+- Capture iPhone microphone and send audio back to Android.
+- Basic UI: show connection status, audio levels, and start/stop button.
+- Permissions: Microphone, Internet.
+- Instructions to generate **TestFlight IPA** for testing.
+
+4. **WebRTC / Audio Handling**
+- Use peer-to-peer WebRTC if possible for low latency (~100–300ms).
+- Handle packet loss gracefully.
+- Include comments in code explaining audio streaming logic.
+
+5. **Deployment / Usage**
+- Step-by-step instructions to deploy server on Replit.
+- How to connect Android and iPhone apps to the server using Wi-Fi/hotspot.
+- Instructions for compiling Android APK in Android Studio.
+- Instructions for compiling iOS IPA in Xcode and uploading to TestFlight.
+
+6. **Optional Enhancements**
+- Log incoming/outgoing call duration.
+- Notifications if server is unreachable.
+- Volume control and mute buttons.
+
+**Deliverables from Vibe Coder:**
+- Node.js server code deployable on Replit.
+- Fully functional skeleton Android app ready to compile and download APK.
+- Fully functional skeleton iPhone app ready to compile and create TestFlight IPA.
+- Detailed instructions for building, connecting devices, and testing.
+
+Generate all code with comments, proper folder structure, and clear instructions for testing the two-way internet call forwarding system.
