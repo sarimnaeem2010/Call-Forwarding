@@ -157,10 +157,12 @@ export function CallBridgeProvider({ children }: { children: ReactNode }) {
       setErrorMessage("");
 
       const wsUrl = getWsUrl();
+      console.log("[CallBridge] Connecting to:", wsUrl);
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
+        console.log("[CallBridge] WebSocket connected");
         setConnectionStatus("connected");
 
         if (selectedRole === "forwarder" && !code) {
@@ -239,12 +241,14 @@ export function CallBridgeProvider({ children }: { children: ReactNode }) {
         } catch {}
       };
 
-      ws.onerror = () => {
+      ws.onerror = (e: any) => {
+        console.log("[CallBridge] WebSocket error:", e?.message || "unknown");
         setConnectionStatus("error");
-        setErrorMessage("Connection failed. Check your network.");
+        setErrorMessage("Connection failed. Make sure both devices are on the same network or connected to the internet.");
       };
 
-      ws.onclose = () => {
+      ws.onclose = (e: any) => {
+        console.log("[CallBridge] WebSocket closed, code:", e?.code, "reason:", e?.reason);
         setConnectionStatus("disconnected");
         setPeerConnected(false);
         if (pingIntervalRef.current) {

@@ -113,16 +113,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
 
-  wss.on("connection", (ws: WebSocket) => {
-    console.log("WebSocket client connected");
+  wss.on("connection", (ws: WebSocket, req) => {
+    console.log("WebSocket client connected from:", req.headers.origin || "unknown origin");
 
     ws.on("message", (rawData: Buffer) => {
       try {
         const message = JSON.parse(rawData.toString());
+        if (message.type !== "ping" && message.type !== "audio_data") {
+          console.log("WS message:", message.type, message.code ? `code=${message.code}` : "");
+        }
 
         switch (message.type) {
           case "create_room": {
             const code = generateRoomCode();
+            console.log("Room created:", code);
             const room: Room = {
               code,
               forwarder: ws,
@@ -145,9 +149,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           case "join_room": {
             const roomCode = (message.code as string).toUpperCase();
+            console.log("Join attempt - code:", roomCode, "role:", message.role, "rooms available:", Array.from(rooms.keys()).join(", "));
             const room = rooms.get(roomCode);
             if (!room) {
-              sendTo(ws, { type: "error", message: "Room not found" });
+              console.log("Room not found:", roomCode);
+              sendTo(ws, { type: "error", message: `Room "${roomCode}" not found. Make sure the Android device created a room first.` });
               break;
             }
 
