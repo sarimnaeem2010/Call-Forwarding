@@ -52,17 +52,29 @@ const CallBridgeContext = createContext<CallBridgeContextValue | null>(null);
 const HISTORY_KEY = "@callbridge_history";
 
 function getWsUrl(): string {
-  const domain = process.env.EXPO_PUBLIC_DOMAIN;
-  if (!domain) {
+  const rawDomain = process.env.EXPO_PUBLIC_DOMAIN;
+
+  if (!rawDomain) {
     if (Platform.OS === "web") {
       const loc = typeof window !== "undefined" ? window.location : null;
       if (loc) {
         const proto = loc.protocol === "https:" ? "wss:" : "ws:";
-        return `${proto}//${loc.hostname}:5000/ws`;
+        return `${proto}//${loc.host}/ws`;
       }
     }
     return "ws://localhost:5000/ws";
   }
+
+  const domain = rawDomain.replace(/:5000$/, "").replace(/:443$/, "");
+
+  if (Platform.OS === "web") {
+    const loc = typeof window !== "undefined" ? window.location : null;
+    if (loc) {
+      const proto = loc.protocol === "https:" ? "wss:" : "ws:";
+      return `${proto}//${loc.host}/ws`;
+    }
+  }
+
   return `wss://${domain}/ws`;
 }
 
