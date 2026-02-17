@@ -1,11 +1,13 @@
-import React, { useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
   Platform,
-  Alert,
+  TextInput,
+  ScrollView,
+  Keyboard,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -29,7 +31,7 @@ import Animated, {
 import Colors from "@/constants/colors";
 import { useCallBridge } from "@/lib/CallBridgeContext";
 
-function AudioWaveBar({ index }: { index: number }) {
+function AudioWaveBar() {
   const height = useSharedValue(8);
 
   useEffect(() => {
@@ -107,6 +109,7 @@ function formatDuration(seconds: number): string {
 
 export default function RoomScreen() {
   const insets = useSafeAreaInsets();
+  const [callerInput, setCallerInput] = useState("");
   const {
     role,
     roomCode,
@@ -134,18 +137,15 @@ export default function RoomScreen() {
     router.back();
   };
 
-  const handleSimulateCall = () => {
+  const handleForwardCall = () => {
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    Keyboard.dismiss();
     if (callActive) {
       endCall();
     } else {
-      const numbers = [
-        "+1 (555) 123-4567",
-        "+1 (555) 987-6543",
-        "+44 20 7946 0958",
-        "+1 (555) 246-8135",
-      ];
-      startCall(numbers[Math.floor(Math.random() * numbers.length)]);
+      const number = callerInput.trim() || "Incoming Call";
+      startCall(number);
+      setCallerInput("");
     }
   };
 
@@ -165,13 +165,19 @@ export default function RoomScreen() {
 
   const statusLabel = isConnected
     ? peerConnected
-      ? "Peer Connected"
-      : "Waiting for peer..."
+      ? role === "forwarder"
+        ? "iPhone Connected"
+        : "Android Connected"
+      : role === "forwarder"
+      ? "Waiting for iPhone..."
+      : "Waiting for Android..."
     : connectionStatus === "connecting"
     ? "Connecting..."
     : connectionStatus === "error"
     ? "Connection Error"
     : "Disconnected";
+
+  const isForwarder = role === "forwarder";
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + webTopInset }]}>
@@ -185,12 +191,17 @@ export default function RoomScreen() {
           <Ionicons name="chevron-back" size={24} color={Colors.dark.text} />
         </Pressable>
         <Text style={styles.headerTitle}>
-          {role === "forwarder" ? "Forwarding" : "Receiving"}
+          {isForwarder ? "Android (SIM)" : "iPhone (Receiver)"}
         </Text>
         <View style={{ width: 40 }} />
       </View>
 
-      <View style={styles.body}>
+      <ScrollView
+        style={styles.body}
+        contentContainerStyle={styles.bodyContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <Animated.View entering={FadeIn.duration(600)} style={styles.roomCodeSection}>
           <Text style={styles.roomCodeLabel}>Room Code</Text>
           <View style={styles.roomCodeBox}>
@@ -200,9 +211,11 @@ export default function RoomScreen() {
               </View>
             ))}
           </View>
-          <Text style={styles.shareHint}>
-            Share this code with the other device
-          </Text>
+          {isForwarder && (
+            <Text style={styles.shareHint}>
+              Enter this code on your iPhone to pair
+            </Text>
+          )}
         </Animated.View>
 
         <Animated.View entering={FadeInUp.duration(500).delay(200)} style={styles.statusRow}>
@@ -217,7 +230,7 @@ export default function RoomScreen() {
           </Animated.View>
         ) : null}
 
-        {callActive && (
+        {callActive ? (
           <Animated.View entering={FadeIn.duration(400)} style={styles.callActiveSection}>
             <View style={styles.pulseContainer}>
               <PulseRing delay={0} size={100} />
@@ -228,18 +241,25 @@ export default function RoomScreen() {
               </View>
             </View>
 
+            <Text style={styles.callStatusText}>
+              {isForwarder ? "Forwarding to iPhone" : "Receiving from Android"}
+            </Text>
             <Text style={styles.callerNumber}>{callerNumber}</Text>
             <Text style={styles.callTimer}>{formatDuration(callDuration)}</Text>
 
             <View style={styles.audioWaveContainer}>
               {Array.from({ length: 12 }).map((_, i) => (
-                <AudioWaveBar key={i} index={i} />
+                <AudioWaveBar key={i} />
               ))}
             </View>
-          </Animated.View>
-        )}
 
-        {!callActive && peerConnected && (
+            <Text style={styles.audioHint}>
+              {isForwarder
+                ? "Put phone call on speaker \u2014 mic captures audio"
+                : "Speak into mic \u2014 your voice reaches the caller"}
+            </Text>
+          </Animated.View>
+        ) : !callActive && peerConnected ? (
           <Animated.View entering={FadeIn.duration(400)} style={styles.readySection}>
             <View style={styles.readyIconWrap}>
               <MaterialCommunityIcons
@@ -248,35 +268,66 @@ export default function RoomScreen() {
                 color={Colors.dark.success}
               />
             </View>
-            <Text style={styles.readyText}>Ready for calls</Text>
+            <Text style={styles.readyText}>
+              {isForwarder ? "Devices paired" : "Connected to Android"}
+            </Text>
             <Text style={styles.readySubtext}>
-              {role === "forwarder"
-                ? "Incoming calls will be forwarded to the receiver"
-                : "Waiting for the forwarder to receive a call"}
+              {isForwarder
+                ? "When you get a call, answer on speaker and tap Forward below"
+                : "When a call comes in on the Android, it will appear here automatically"}
+            </Text>
+
+            {isForwarder && (
+              <View style={styles.forwardSection}>
+                <Text style={styles.forwardLabel}>Caller Number (optional)</Text>
+                <TextInput
+                  style={styles.callerInput}
+                  value={callerInput}
+                  onChangeText={setCallerInput}
+                  placeholder="e.g. +1 555-123-4567"
+                  placeholderTextColor={Colors.dark.textTertiary}
+                  keyboardType="phone-pad"
+                />
+              </View>
+            )}
+          </Animated.View>
+        ) : !peerConnected && isConnected ? (
+          <Animated.View entering={FadeIn.duration(400)} style={styles.waitingSection}>
+            <View style={styles.waitingIconWrap}>
+              <MaterialCommunityIcons
+                name="link-variant"
+                size={36}
+                color={Colors.dark.warning}
+              />
+            </View>
+            <Text style={styles.waitingText}>
+              {isForwarder
+                ? "Open the app on your iPhone and enter the room code above"
+                : "Waiting for the Android to come online..."}
             </Text>
           </Animated.View>
-        )}
-      </View>
+        ) : null}
+      </ScrollView>
 
       <View style={[styles.controls, { paddingBottom: insets.bottom + webBottomInset + 20 }]}>
-        {role === "forwarder" && peerConnected && (
+        {isForwarder && peerConnected && (
           <Pressable
-            onPress={handleSimulateCall}
+            onPress={handleForwardCall}
             style={({ pressed }) => [
               styles.controlBtn,
               {
                 backgroundColor: callActive ? Colors.dark.error : Colors.dark.teal,
               },
-              pressed && { opacity: 0.8, transform: [{ scale: 0.95 }] },
+              pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] },
             ]}
           >
-            <Ionicons
-              name={callActive ? "call" : "call-outline"}
-              size={24}
+            <MaterialCommunityIcons
+              name={callActive ? "phone-hangup" : "phone-forward"}
+              size={22}
               color="#fff"
             />
             <Text style={styles.controlBtnText}>
-              {callActive ? "End Call" : "Simulate Call"}
+              {callActive ? "Stop Forwarding" : "Forward Call"}
             </Text>
           </Pressable>
         )}
@@ -286,7 +337,7 @@ export default function RoomScreen() {
             onPress={handleMute}
             style={({ pressed }) => [
               styles.circleBtn,
-              isMuted && { backgroundColor: Colors.dark.error },
+              isMuted && { backgroundColor: Colors.dark.error, borderColor: Colors.dark.error },
               pressed && { opacity: 0.8 },
             ]}
           >
@@ -353,21 +404,24 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   headerTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontFamily: "Inter_600SemiBold",
     color: Colors.dark.text,
   },
   body: {
     flex: 1,
+  },
+  bodyContent: {
     paddingHorizontal: 24,
+    paddingBottom: 20,
   },
   roomCodeSection: {
     alignItems: "center",
-    marginTop: 20,
-    marginBottom: 24,
+    marginTop: 16,
+    marginBottom: 20,
   },
   roomCodeLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Inter_500Medium",
     color: Colors.dark.textSecondary,
     marginBottom: 12,
@@ -379,8 +433,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   roomCodeChar: {
-    width: 44,
-    height: 52,
+    width: 42,
+    height: 50,
     borderRadius: 12,
     backgroundColor: Colors.dark.surface,
     borderWidth: 1,
@@ -389,10 +443,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   roomCodeCharText: {
-    fontSize: 22,
+    fontSize: 20,
     fontFamily: "Inter_700Bold",
     color: Colors.dark.teal,
-    letterSpacing: 0,
   },
   shareHint: {
     fontSize: 12,
@@ -405,7 +458,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    marginBottom: 24,
+    marginBottom: 20,
   },
   statusIndicator: {
     width: 10,
@@ -434,14 +487,14 @@ const styles = StyleSheet.create({
   },
   callActiveSection: {
     alignItems: "center",
-    marginTop: 16,
+    marginTop: 10,
   },
   pulseContainer: {
     width: 160,
     height: 160,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 24,
+    marginBottom: 20,
   },
   callIconCenter: {
     width: 70,
@@ -451,17 +504,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  callStatusText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    color: Colors.dark.teal,
+    textTransform: "uppercase",
+    letterSpacing: 1.5,
+    marginBottom: 8,
+  },
   callerNumber: {
     fontSize: 22,
     fontFamily: "Inter_700Bold",
     color: Colors.dark.text,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   callTimer: {
     fontSize: 16,
     fontFamily: "Inter_500Medium",
-    color: Colors.dark.teal,
-    marginBottom: 28,
+    color: Colors.dark.tealDim,
+    marginBottom: 24,
   },
   audioWaveContainer: {
     flexDirection: "row",
@@ -469,6 +530,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 4,
     height: 44,
+    marginBottom: 16,
   },
   waveBar: {
     width: 4,
@@ -476,9 +538,17 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.dark.teal,
     minHeight: 4,
   },
+  audioHint: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: Colors.dark.textTertiary,
+    textAlign: "center",
+    lineHeight: 18,
+    paddingHorizontal: 20,
+  },
   readySection: {
     alignItems: "center",
-    marginTop: 40,
+    marginTop: 24,
   },
   readyIconWrap: {
     width: 80,
@@ -500,8 +570,51 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     color: Colors.dark.textSecondary,
     textAlign: "center",
-    lineHeight: 20,
+    lineHeight: 21,
+    paddingHorizontal: 10,
+    marginBottom: 24,
+  },
+  forwardSection: {
+    width: "100%",
+    paddingHorizontal: 8,
+  },
+  forwardLabel: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    color: Colors.dark.textSecondary,
+    marginBottom: 8,
+  },
+  callerInput: {
+    height: 48,
+    backgroundColor: Colors.dark.surface,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    fontSize: 16,
+    fontFamily: "Inter_400Regular",
+    color: Colors.dark.text,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+  },
+  waitingSection: {
+    alignItems: "center",
+    marginTop: 40,
     paddingHorizontal: 20,
+  },
+  waitingIconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(255, 183, 77, 0.1)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  waitingText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.dark.textSecondary,
+    textAlign: "center",
+    lineHeight: 21,
   },
   controls: {
     paddingHorizontal: 24,

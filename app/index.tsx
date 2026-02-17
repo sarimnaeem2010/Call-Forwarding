@@ -75,7 +75,6 @@ function PulsingOrb({ delay = 0 }: { delay?: number }) {
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const [selectedRole, setSelectedRole] = useState<DeviceRole | null>(null);
   const [joinCode, setJoinCode] = useState("");
   const [showJoinInput, setShowJoinInput] = useState(false);
   const { connect, connectionStatus, callHistory } = useCallBridge();
@@ -84,17 +83,16 @@ export default function HomeScreen() {
   const webTopInset = Platform.OS === "web" ? 67 : 0;
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
 
-  const handleRoleSelect = (role: DeviceRole) => {
+  const handleAndroidSetup = () => {
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSelectedRole(role);
+    connect("forwarder");
+    router.push("/room");
+  };
 
-    if (role === "forwarder") {
-      connect(role);
-      router.push("/room");
-    } else {
-      setShowJoinInput(true);
-      setTimeout(() => inputRef.current?.focus(), 300);
-    }
+  const handleiPhoneSetup = () => {
+    if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setShowJoinInput(true);
+    setTimeout(() => inputRef.current?.focus(), 300);
   };
 
   const handleJoinRoom = () => {
@@ -142,15 +140,30 @@ export default function HomeScreen() {
 
       <View style={styles.content}>
         <Animated.View entering={FadeInDown.duration(600).delay(200)}>
-          <Text style={styles.title}>Forward calls{"\n"}between devices</Text>
+          <Text style={styles.title}>Pick up SIM calls{"\n"}from your iPhone</Text>
           <Text style={styles.subtitle}>
-            Stream phone call audio in real-time over Wi-Fi or hotspot
+            When someone calls your Android, answer and talk from your iPhone over Wi-Fi or hotspot
           </Text>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.duration(600).delay(400)} style={styles.roleCards}>
+        <Animated.View entering={FadeInDown.duration(600).delay(300)} style={styles.howItWorks}>
+          <View style={styles.stepRow}>
+            <View style={styles.stepNum}><Text style={styles.stepNumText}>1</Text></View>
+            <Text style={styles.stepText}>Android gets a call {"\u2192"} answer on speaker</Text>
+          </View>
+          <View style={styles.stepRow}>
+            <View style={styles.stepNum}><Text style={styles.stepNumText}>2</Text></View>
+            <Text style={styles.stepText}>Tap Forward {"\u2192"} audio streams to iPhone</Text>
+          </View>
+          <View style={styles.stepRow}>
+            <View style={styles.stepNum}><Text style={styles.stepNumText}>3</Text></View>
+            <Text style={styles.stepText}>Talk from iPhone {"\u2192"} voice goes back to caller</Text>
+          </View>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.duration(600).delay(500)} style={styles.roleCards}>
           <Pressable
-            onPress={() => handleRoleSelect("forwarder")}
+            onPress={handleAndroidSetup}
             style={({ pressed }) => [
               styles.roleCard,
               pressed && styles.roleCardPressed,
@@ -162,17 +175,21 @@ export default function HomeScreen() {
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
             >
-              <View style={styles.roleCardIconWrap}>
-                <MaterialCommunityIcons
-                  name="phone-forward"
-                  size={28}
-                  color={Colors.dark.teal}
-                />
+              <View style={styles.roleCardTop}>
+                <View style={styles.roleCardIconWrap}>
+                  <MaterialCommunityIcons
+                    name="cellphone"
+                    size={24}
+                    color={Colors.dark.teal}
+                  />
+                </View>
+                <View style={styles.roleCardInfo}>
+                  <Text style={styles.roleCardTitle}>Android (SIM Phone)</Text>
+                  <Text style={styles.roleCardDesc}>
+                    This device has the SIM card and receives calls
+                  </Text>
+                </View>
               </View>
-              <Text style={styles.roleCardTitle}>Forwarder</Text>
-              <Text style={styles.roleCardDesc}>
-                Create a room and forward incoming call audio to the receiver
-              </Text>
               <View style={styles.roleCardAction}>
                 <Text style={[styles.roleCardActionText, { color: Colors.dark.teal }]}>
                   Create Room
@@ -183,7 +200,7 @@ export default function HomeScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => handleRoleSelect("receiver")}
+            onPress={handleiPhoneSetup}
             style={({ pressed }) => [
               styles.roleCard,
               pressed && styles.roleCardPressed,
@@ -195,20 +212,24 @@ export default function HomeScreen() {
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
             >
-              <View style={styles.roleCardIconWrap}>
-                <MaterialCommunityIcons
-                  name="phone-in-talk"
-                  size={28}
-                  color={Colors.dark.coral}
-                />
+              <View style={styles.roleCardTop}>
+                <View style={styles.roleCardIconWrap}>
+                  <MaterialCommunityIcons
+                    name="apple"
+                    size={24}
+                    color={Colors.dark.coral}
+                  />
+                </View>
+                <View style={styles.roleCardInfo}>
+                  <Text style={styles.roleCardTitle}>iPhone (Receiver)</Text>
+                  <Text style={styles.roleCardDesc}>
+                    Pick up forwarded calls and talk from this device
+                  </Text>
+                </View>
               </View>
-              <Text style={styles.roleCardTitle}>Receiver</Text>
-              <Text style={styles.roleCardDesc}>
-                Join a room and listen to forwarded call audio in real-time
-              </Text>
               <View style={styles.roleCardAction}>
                 <Text style={[styles.roleCardActionText, { color: Colors.dark.coral }]}>
-                  Join Room
+                  Join with Code
                 </Text>
                 <Ionicons name="arrow-forward" size={16} color={Colors.dark.coral} />
               </View>
@@ -218,7 +239,7 @@ export default function HomeScreen() {
 
         {showJoinInput && (
           <Animated.View entering={FadeInDown.duration(400)} style={styles.joinSection}>
-            <Text style={styles.joinLabel}>Enter Room Code</Text>
+            <Text style={styles.joinLabel}>Enter Room Code from Android</Text>
             <View style={styles.joinInputRow}>
               <TextInput
                 ref={inputRef}
@@ -278,7 +299,7 @@ const styles = StyleSheet.create({
   },
   orbContainer: {
     position: "absolute",
-    top: "30%",
+    top: "25%",
     left: "50%",
     marginLeft: -60,
     width: 120,
@@ -336,25 +357,59 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: {
-    fontSize: 32,
+    fontSize: 28,
     fontFamily: "Inter_700Bold",
     color: Colors.dark.text,
-    lineHeight: 40,
-    letterSpacing: -1,
-    marginBottom: 12,
+    lineHeight: 36,
+    letterSpacing: -0.8,
+    marginBottom: 10,
   },
   subtitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: "Inter_400Regular",
     color: Colors.dark.textSecondary,
-    lineHeight: 22,
-    marginBottom: 36,
+    lineHeight: 21,
+    marginBottom: 20,
+  },
+  howItWorks: {
+    backgroundColor: Colors.dark.surface,
+    borderRadius: 14,
+    padding: 16,
+    gap: 12,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+  },
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  stepNum: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "rgba(0, 212, 170, 0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepNumText: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+    color: Colors.dark.teal,
+  },
+  stepText: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: Colors.dark.textSecondary,
+    lineHeight: 18,
   },
   roleCards: {
-    gap: 14,
+    gap: 12,
   },
   roleCard: {
-    borderRadius: 18,
+    borderRadius: 16,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: Colors.dark.border,
@@ -364,49 +419,57 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.98 }],
   },
   roleCardGradient: {
-    padding: 20,
+    padding: 18,
+    gap: 14,
+  },
+  roleCardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
   },
   roleCardIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: "rgba(255,255,255,0.06)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 14,
+  },
+  roleCardInfo: {
+    flex: 1,
   },
   roleCardTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontFamily: "Inter_600SemiBold",
     color: Colors.dark.text,
-    marginBottom: 6,
+    marginBottom: 3,
   },
   roleCardDesc: {
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Inter_400Regular",
     color: Colors.dark.textSecondary,
-    lineHeight: 19,
-    marginBottom: 16,
+    lineHeight: 17,
   },
   roleCardAction: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    alignSelf: "flex-end",
   },
   roleCardActionText: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: "Inter_600SemiBold",
   },
   joinSection: {
-    marginTop: 20,
-    padding: 20,
-    borderRadius: 18,
+    marginTop: 16,
+    padding: 18,
+    borderRadius: 16,
     backgroundColor: Colors.dark.surface,
     borderWidth: 1,
     borderColor: Colors.dark.border,
   },
   joinLabel: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: "Inter_600SemiBold",
     color: Colors.dark.text,
     marginBottom: 12,
